@@ -1,0 +1,12 @@
+# Binarios y artefactos de compilación
+build/
+*.exe
+*.o
+
+# Datos generados al ejecutar el motor y los tests
+*.db
+*.idx
+*.wal
+*.tbl
+storage/*
+!storage/.gitkeep

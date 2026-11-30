@@ -1,0 +1,63 @@
+Mi proyecto está organizado así en este momento, tuve que realizarles unos cambios demás a lo que inicialmente había planedo, prefereriría no tener que agregarle más cambios y seguir la estructura del Diagrama UML de aquí en adelante:
+
+MyDB/
+│── `README.md`
+│── .vscode/
+│   ├── `tasks.json`
+│   └── `launch.json`
+│── build/
+│   ├── `test_index.exe`
+│   └── `test_where.exe`
+│── docs/
+│   ├── `spec.md`
+│   ├── `Tamaño_de_página.md`
+│   └── Diagrama UML del motor de base de datos.png
+│── github/
+│   └── workflows/
+│       └── `build.yml`
+│── include/
+│   └── `CLI.h`
+│── src/
+│   ├── `main.cpp`
+│   ├── `main.exe`
+│   ├── CLI/
+│   │   └── `CLI.cpp`
+│   ├── parser/
+│   │   ├── `ast.cpp`
+│   │   ├── `ast.h`
+│   │   ├── `parser.cpp`
+│   │   └── `parser.h`
+│   ├── query/
+│   │   ├── `executor.cpp`
+│   │   └── `executor.h`
+│   ├── index/
+│   │   ├── `HashIndex.cpp`
+│   │   └── `HashIndex.h`
+│   └── storage/
+│       ├── `WAL.cpp`
+│       ├── `WAL.h`
+│       ├── `fileManager.cpp`
+│       ├── `fileManager.h`
+│       ├── `record.cpp`
+│       ├── `record.h`
+│       ├── `table.cpp`
+│       └── `table.h`
+│── storage/
+│   └── `users_test.tbl`
+│── tests/
+│   ├── `catch.hpp`
+│   ├── `test_cli.cpp`
+│   ├── `test_executor.cpp`
+│   ├── `test_index.cpp`
+│   ├── `test_index_comparativo.cpp`
+│   ├── `test_parser.cpp`
+│   ├── `test_storage.cpp`
+│   ├── `test_table.cpp`
+│   └── `test_where.cpp`
+│── motor_sql
+│── `motor_sql.exe`
+│── run_table
+│── `test.db`
+│── `users.db`
+└──
+
