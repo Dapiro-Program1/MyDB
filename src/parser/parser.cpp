@@ -205,25 +205,3 @@ string parser::toUpper(const string& str){
 
     return result;
 }
-
-//Funciones del AST
-/*ASTNode* parser::parse(const string& query) {
-    string upperQuery = toUpper(query);
-
-    if (upperQuery.find("CREATE TABLE") == 0)
-        return parseCreate(query);
-
-    else if (upperQuery.find("INSERT INTO") == 0)
-        return parseInsert(query);
-
-    else if (upperQuery.find("SELECT") == 0)
-        return parseSelect(query);
-
-    else if (upperQuery.find("DELETE FROM") == 0)
-        return parseDelete(query);
-
-    else if (upperQuery.find("DROP TABLE") == 0)
-        return parseDrop(query);
-
-    return nullptr;
-}*/

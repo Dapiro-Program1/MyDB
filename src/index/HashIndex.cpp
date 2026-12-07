@@ -1,7 +1,5 @@
 #include "HashIndex.h"
 
-static constexpr char SEPARATOR = '|';
-
 void HashIndex::load(const string& filename){
     map.clear();
     ifstream f(filename);
@@ -24,7 +22,7 @@ void HashIndex::load(const string& filename){
     }
 }
 
-void HashIndex::save(const string& filename){//Guarda el contenido del índice hash en un archivo de texto y retorna true si la operación fue exitosa y false si ocurrió un error.
+void HashIndex::save(const string& filename){//Guarda el índice en un archivo de texto: una línea "clave offset" por entrada
     ofstream file(filename);
 
     for(auto& p:map) file<<p.first<<" "<<(long long)p.second<<"\n";
@@ -38,7 +36,7 @@ bool HashIndex::contains(const string& key) const{//Indica si una clave está in
     return map.count(key) > 0;
 }
 
-streampos HashIndex::find(const string& key) const{//Devuelve el offset asociado, si no existe, retorna streampos(-1)
+streampos HashIndex::find(const string& key) const{//Devuelve el offset asociado. Lanza std::out_of_range si la clave no existe: usar contains() antes
     return map.at(key);
 }
 

@@ -1,0 +1,36 @@
+name: Build and Test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y g++
+
+      - name: Prepare directories
+        run: mkdir -p build storage
+
+      - name: Build main executable
+        run: |
+          g++ -std=c++17 -Wall -Wextra -I src -I include \
+              src/main.cpp $(find src -name '*.cpp' ! -name main.cpp) -o build/motor_sql
+
+      - name: Build tests
+        run: |
+          g++ -std=c++17 -I tests -c tests/test_main.cpp -o build/test_main.o
+          g++ -std=c++17 -I src -I include -I tests build/test_main.o \
+              tests/test_cli.cpp tests/test_wal.cpp tests/test_wal_unit.cpp tests/test_table.cpp \
+              tests/test_index.cpp tests/test_executor.cpp tests/test_where.cpp \
+              tests/test_storage.cpp tests/test_parser.cpp \
+              $(find src -name '*.cpp' ! -name main.cpp) -o build/run_tests
+
+      - name: Run tests
+        run: ./build/run_tests

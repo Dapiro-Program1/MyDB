@@ -10,7 +10,6 @@ class parser {
     public:
     parser(executor& Executor);//Esto lo utilizaré en parser.cpp
     void execute(const string& query);
-    ASTNode* parse(const string& query);
 
     private:
     executor& Executor;
