@@ -1,6 +1,5 @@
 #ifndef HASHINDEX_H
 #define HASHINDEX_H
-#pragma once
 
 #include<string>
 #include<unordered_map>
