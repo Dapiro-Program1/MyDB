@@ -147,7 +147,11 @@ void parser::parseSelect(const string& query){
         stringstream ss(condition);
         string column, equalSign, value;
 
-        ss >> column >> equalSign >> value;
+        if (!(ss >> column >> equalSign >> value) || equalSign != "=") {
+            cout << "Operador no soportado en WHERE; solo se admite '='\n";
+            delete ast;
+            return;
+        }
 
         ast->whereColumn = trim(column);
         ast->whereValue = trim(value);

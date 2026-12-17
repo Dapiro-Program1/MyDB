@@ -18,6 +18,19 @@ TEST_CASE("las palabras clave no distinguen mayusculas y minusculas", "[parser]"
     CHECK_FALSE(hasLine(out, "1 Daniel"));
 }
 
+TEST_CASE("un operador distinto de = no se interpreta como igualdad", "[parser]") {
+    Session s("t_pa_operator");
+    s.run("CREATE TABLE t_pa_operator (id, name);");
+    s.run("INSERT INTO t_pa_operator VALUES (1, Daniel);");
+    s.run("INSERT INTO t_pa_operator VALUES (2, Maria);");
+
+    string out = s.run("SELECT * FROM t_pa_operator WHERE id > 1;");
+
+    CHECK(out.find("Operador no soportado en WHERE; solo se admite '='") != string::npos);
+    CHECK_FALSE(hasLine(out, "1 Daniel"));
+    CHECK_FALSE(hasLine(out, "2 Maria"));
+}
+
 TEST_CASE("el punto y coma final es opcional", "[parser]") {
     Session s("t_pa_nosemi");
     s.run("CREATE TABLE t_pa_nosemi (id, name)");

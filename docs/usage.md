@@ -137,7 +137,7 @@ g++ -std=c++17 -I src -I include -I tests build\test_main.o `
     tests\test_cli.cpp tests\test_wal.cpp tests\test_wal_unit.cpp tests\test_table.cpp `
     tests\test_index.cpp tests\test_executor.cpp tests\test_where.cpp `
     tests\test_storage.cpp tests\test_parser.cpp $src -o build\run_tests.exe
-.\build\run_tests.exe                  # suite completa (60 casos)
+.\build\run_tests.exe                  # suite completa (63 casos)
 .\build\run_tests.exe "[where]"        # solo un grupo
 ```
 
@@ -151,11 +151,11 @@ g++ -std=c++17 -I src -I include -I tests build\test_main.o `
 | `test_executor.cpp` | `[executor]` | 6 | SQL completo hasta el `.db`: `CREATE`, `INSERT`, `SELECT`, `DELETE`, `DROP`, `COMMIT` en el WAL |
 | `test_where.cpp` | `[where]` | 6 | `WHERE` por clave, por columna sin índice, inexistente, multicoincidencia |
 | `test_storage.cpp` | `[storage]` | 9 | `FileManager`: páginas, persistencia, rangos, archivo vacío, cabecera protegida |
-| `test_parser.cpp` | `[parser]` | 8 | Mayúsculas, `;` opcional, recorte de espacios, entrada vacía, palabras clave dentro de nombres |
+| `test_parser.cpp` | `[parser]` | 9 | Mayúsculas, `;` opcional, recorte de espacios, entrada vacía, palabras clave dentro de nombres y operadores de `WHERE` |
 
 Los casos con la etiqueta `[probe]` nacieron como sondas sobre riesgos concretos y detectaron los defectos corregidos durante el Sprint 10 (ver sección 8).
 
-Además, `tests/test_concurrency.cpp` es una prueba de concurrencia del Sprint 9 con su propio `main()`: se compila y ejecuta aparte del runner.
+Además, `tests/test_concurrency.cpp` es una prueba de corrección bajo concurrencia (resultado OK), no de rendimiento, y no cubre DELETE ni DROP concurrentes. Los 2496 ms son informativos y no deben citarse como una medida.
 
 ---
 
@@ -197,6 +197,26 @@ g++ -std=c++17 -O2 -I src -I include -I tests tests\bench_insert_query.cpp $src 
 
 Inserción total: 24.9 s, 43.8 s y 111.8 s respectivamente. La clave buscada es siempre la **última fila** (peor caso del Full Scan).
 
+### `DELETE`, `DROP` y recuperación
+
+Benchmark de `tests/bench_table_ops.cpp`, compilado con `-O2`. Los archivos `.db` y `.idx` se preparan antes de iniciar el cronómetro; el tiempo incluye el método del `Executor`, el WAL y la construcción de `Table`, pero excluye la creación de los datos. `DELETE` y `DROP`: promedio de 10 ejecuciones; recuperación: promedio de 3 ejecuciones, cada una con 3 `INSERT` pendientes.
+
+| Filas N | `DELETE FROM` (ms) | `DROP TABLE` (ms) | Recuperación (ms, P=3) |
+|---:|---:|---:|---:|
+| 100 | 5.296 | 4.818 | 19.491 |
+| 10 000 | 9.823 | 9.847 | 51.138 |
+| 100 000 | 60.165 | 48.346 | 398.809 |
+
+Las tres columnas corresponden a una sola corrida completa del benchmark en el equipo descrito arriba; dentro de esa corrida, `DELETE` y `DROP` promedian 10 operaciones cada uno y recuperación promedia 3. Sirven para observar tendencia, no como umbral portable. El costo fijo de E/S/WAL se nota en tablas pequeñas. Para repetir:
+
+```powershell
+g++ -std=c++17 -O2 -I src tests\bench_table_ops.cpp src\query\executor.cpp src\parser\ast.cpp src\storage\table.cpp src\index\HashIndex.cpp src\storage\WAL.cpp -o build\bench_table_ops.exe
+New-Item -ItemType Directory -Force build\ops-run
+Push-Location build\ops-run
+..\bench_table_ops.exe
+Pop-Location
+```
+
 ### Descomposición de la inserción (N = 1000)
 
 | Capa | µs/op | Diferencia |
@@ -223,10 +243,10 @@ Inserción total: 24.9 s, 43.8 s y 111.8 s respectivamente. La clave buscada es 
 | `SELECT *` | O(N) | O(N) | Recorrer 1000–5000 filas: 1.5–5.3 ms (Full Scan warm) |
 | `SELECT ... WHERE <clave> = v` | O(1) promedio | O(1) la búsqueda, **O(N) por consulta** al cargar el `.idx` | warm 65–88 µs · cold 1.1–3.5 ms |
 | `SELECT ... WHERE <otra columna> = v` | O(N) | O(N) (Full Scan) | Igual que el Full Scan |
-| `DELETE FROM` | O(1) en datos | Reescribe solo el encabezado del `.db` | No medido |
-| `DROP TABLE` | O(1) | Borra los archivos de la tabla | No medido |
+| `DELETE FROM` | O(1) en datos | El truncado de `.db` y el guardado del índice vacío son O(1) respecto a N, pero cada sentencia SQL construye `Table` y carga todas las entradas del `.idx`: **O(N) total por SQL** | 5.296 ms (100) · 9.823 ms (10k) · 60.165 ms (100k) |
+| `DROP TABLE` | O(1) | Borrar los dos archivos es O(1) respecto a N, pero cada sentencia SQL construye `Table` y carga primero todas las entradas del `.idx`: **O(N) total por SQL** | 4.818 ms (100) · 9.847 ms (10k) · 48.346 ms (100k) |
 | Escritura en el WAL | O(1) | `append` + `flush` por operación | Incluida en los ~1.9 ms de la tabla anterior |
-| Recuperación | O(L) | O(L) para leer + O(N) por cada `INSERT` pendiente (comprueba si la fila ya existe) → **O(L + P·N)** | No medido |
+| Recuperación | O(L) si no hay pendientes | Lectura del WAL O(L); cada `INSERT` pendiente carga el índice, escanea filas y reescribe el índice: **O(L + P·N)** para tamaño máximo N | 19.491 ms (N=100, P=3) · 51.138 ms (10k) · 398.809 ms (100k) |
 
 ---
 
@@ -237,8 +257,14 @@ Inserción total: 24.9 s, 43.8 s y 111.8 s respectivamente. La clave buscada es 
 - **Separadores:** los valores no pueden contener `,` ni `|`.
 - **Transacciones:** el WAL cubre cada operación individual, no grupos de sentencias.
 - **Concurrencia:** hay locks por tabla (lectores compartidos, escritor exclusivo) dentro de un único proceso. No hay coordinación entre procesos.
+- **Corrección pendiente en `Table::remove()`:** vacía el `.db`, pero deja el índice viejo en memoria y en `.idx`. Si se inserta otra fila después del `DELETE`, una clave vieja puede apuntar al offset de la nueva fila y devolverla incorrectamente. El test actual solo busca la clave inmediatamente después de vaciar, antes de que se reutilicen offsets.
+- **Corrección pendiente en `Table::drop()`:** ignora el resultado de `::remove`. Si el sistema operativo no puede borrar un archivo, `dropTable()` aun así imprime éxito y confirma la operación en el WAL; la recuperación tampoco detecta el fallo. La ausencia del archivo sí debe seguir siendo idempotente.
 - **Inserción lenta** (~24 ms/op) y consulta indexada limitada a ~3x en uso SQL (sección 6).
 - **`FileManager`** (páginas binarias) no está integrado con `Table`.
+
+### Clasificación de la prueba de concurrencia
+
+`tests/test_concurrency.cpp` es una **prueba de corrección bajo concurrencia**, no un benchmark: comprueba las filas, los ids, los offsets del índice y que recuperar el WAL no duplique filas. En esta corrida pasó (`RESULTADO: OK`) y mostró 2496 ms para la fase concurrente, pero esas medidas son informativas y no deben citarse como una medida, por lo que no demuestra rendimiento ni ausencia de regresiones de tiempo. Tampoco cubre `DELETE`/`DROP` concurrentes. Para afirmaciones de rendimiento se usa el benchmark separado; para ampliar cobertura de corrección convendría probar escrituras destructivas en concurrencia y fallos de borrado.
 
 ### Defectos encontrados y corregidos en el Sprint 10
 
@@ -257,7 +283,26 @@ Los tests encontraron, y corrigieron, estos defectos:
 
 ---
 
-## 9. Mejoras futuras
+## 9. Defectos encontrados y corregidos
+
+Las pruebas del Sprint 10 detectaron los siguientes defectos. Varios nacieron como sondas (etiqueta `[probe]`) sobre riesgos identificados al leer el código, y cada corrección quedó cubierta por una prueba.
+
+| Componente | Síntoma | Causa raíz | Corrección | Prueba |
+|---|---|---|---|---|
+| WAL | Tras reiniciar, una operación pendiente podía descartarse en la recuperación | El constructor reiniciaba los ids en 1 y `recover()` cruza `BEGIN` y `COMMIT` por id: un `COMMIT` de una sesión anterior confirmaba la operación nueva | El constructor continúa la numeración desde el mayor id del log existente | `[walunit]` ids de una sesión anterior no ocultan operaciones nuevas |
+| HashIndex | Con una clave con espacios (por ejemplo `Daniel Perez`), `load` perdía esa entrada y todas las siguientes | `load` leía `clave offset` con `>>`: el espacio de la clave dejaba el flujo en error y cortaba la carga | Se separan clave y offset por el último espacio de cada línea y las líneas corruptas se ignoran una a una | `[hashindex]` una clave con espacios sobrevive a save y load |
+| Executor | `DROP TABLE` informaba éxito pero dejaba el `.db` y el `.idx` en disco | `dropTable` borraba `storage/<tabla>.tbl`, una ruta que `Table` ya no usa, mientras la recuperación sí usaba `Table::drop()` | `dropTable` usa `Table::drop()`, la misma ruta que la recuperación | `[executor]` DROP TABLE elimina los archivos de la tabla |
+| Executor | `SELECT ... WHERE` devolvía todas las filas | `selectAll` nunca consultaba `hasWhere` | Búsqueda por `HashIndex` en la primera columna y Full Scan en las demás, con mensajes para columna o clave inexistentes | `[where]` (6 casos) |
+| Parser | Un nombre de tabla que contenía `WHERE` o `VALUES` (por ejemplo `t_where_kw`) rompía la consulta | La palabra clave se buscaba como subcadena y el primer acierto estaba dentro del nombre | Se busca como palabra completa (`findKeyword`) | `[where]` y `[parser]` |
+| Parser | Una entrada vacía producía comportamiento indefinido | `execute` evaluaba `query.back()` sobre una cadena vacía | Se ignora la entrada vacía | `[parser]` una entrada vacía no rompe el parser |
+| Parser | `WHERE id > 1` se ejecutaba como `id = 1` | `parseSelect` leía el signo sin validarlo | Se rechaza todo operador distinto de `=` con un mensaje | `[parser]` un operador distinto de `=` no se interpreta como igualdad |
+| Table | `INSERT` en una tabla inexistente creaba un archivo sin encabezado | `insert` abre en modo *append*, que crea el archivo si falta | Se comprueba la existencia antes de abrir y se rechaza con un mensaje | `[parser]` INSERT en una tabla inexistente no crea el archivo |
+| FileManager | `open` aceptaba un archivo vacío y `writePage(0)` sobrescribía la cabecera | `open` no comprobaba la lectura de la cabecera y `writePage` solo validaba el límite superior | `open` valida la cabecera y `writePage` rechaza la página 0 | `[storage]` (2 casos) |
+| Table | Tras `DELETE FROM`, una clave borrada podía devolver una fila insertada después | `remove()` truncaba el `.db` pero no vaciaba el índice, en memoria ni en el `.idx`, y la fila nueva reutilizaba el offset | `remove()` vacía el índice y guarda el `.idx` | `[table]` remove limpia el índice (2 casos) |
+
+---
+
+## 10. Mejoras futuras
 
 - **Conservar el índice en memoria entre consultas** (potencial de ~80x en lugar de ~3x por SQL).
 - **No guardar el `.idx` en cada inserción**: persistirlo de forma diferida y reconstruirlo desde el `.db` (`Table::rebuildIndex()` ya existe) tras un fallo.

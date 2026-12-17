@@ -113,3 +113,31 @@ TEST_CASE("remove deja el encabezado y no deja claves obsoletas", "[table][delet
     CHECK(table.selectAll().size() == 1);
     CHECK(table.selectByKey("1").empty());
 }
+
+TEST_CASE("remove limpia el indice: una clave borrada no devuelve filas nuevas",
+          "[table][delete]") {
+    TempTable t("t_table_stale");
+    Table table(t.name);
+    table.create({"id", "name"});
+    table.insert({"1", "Daniel"});
+
+    table.remove();
+    table.insert({"2", "Maria"});   // reutiliza el offset de la fila 1
+
+    CHECK(table.selectByKey("1").empty());
+    CHECK(table.selectByKey("2") == Row{"2", "Maria"});
+}
+
+TEST_CASE("remove limpia tambien el .idx en disco", "[table][delete]") {
+    TempTable t("t_table_stale_disk");
+    {
+        Table a(t.name);
+        a.create({"id", "name"});
+        a.insert({"1", "Daniel"});
+        a.remove();
+        a.insert({"2", "Maria"});
+    }
+    Table b(t.name);   // recarga el .idx desde disco
+
+    CHECK(b.selectByKey("1").empty());
+}
