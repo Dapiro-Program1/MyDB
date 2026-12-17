@@ -1,74 +1,115 @@
-# Motor de base de datos ligero
+# MyDB — Motor de base de datos SQL ligero en C++
 
-## Descripción del proyecto
+MyDB es un motor de base de datos ligero y modular escrito en C++17. Interpreta un subconjunto reducido de SQL desde una línea de comandos, guarda los datos en disco, acelera las búsquedas por clave con un índice hash y se recupera de caídas mediante un registro de escritura previa (WAL).
 
-MyDB es un proyecto experimental que implementa un motor de base de datos ligero en C++, enfocado en el aprendizaje de estructuras de datos, manejo de archivos y ejecución de consultas básicas en un entorno similar a SQL.
+Es un proyecto de aprendizaje y portafolio: prioriza una arquitectura clara, pruebas automáticas y mediciones reales sobre la compatibilidad con SQL de producción.
 
-## Objetivo del proyecto
+## Qué soporta
 
-El objetivo principal es desarrollar un sistema que soporte operaciones CRUD
-(Create, Read, Update, Delete), permitiendo la persistencia estructurada en el disco y ofreciendo una interfaz de línea de comandos (CLI) para ejecutar consultas básicas.
+| Capacidad | Estado |
+|---|---|
+| `CREATE TABLE`, `INSERT`, `SELECT *`, `DELETE FROM`, `DROP TABLE` | Implementado |
+| `SELECT ... WHERE columna = valor` (índice hash en la primera columna, Full Scan en las demás) | Implementado |
+| `UPDATE` | **No implementado** |
+| Persistencia en disco | Archivos de texto por tabla (`<tabla>.db`) + índice (`<tabla>.idx`) |
+| Durabilidad y recuperación | WAL con marcas `BEGIN`/`COMMIT` y reaplicación sin volver a registrar |
+| Concurrencia | Bloqueos por tabla (lectores compartidos, escritor exclusivo) dentro de un proceso |
+| Pruebas | 63 casos con Catch2 y CI en GitHub Actions |
 
-## Alcance MVP(Mínimo producto viable)
+Las limitaciones completas están en [`docs/usage.md`](docs/usage.md#8-limitaciones-conocidas).
 
-- Definir un formato de almacenamiento en archivos binarios (.db).
-- Implementar operaciones CRUD básicas sobre tablas.
-- Crear un parser simple para comandos SQL reducidos (CREATE, INSERT, SELECT, DELETE).
-- Diseñar un sistema de índices básico para optimizar consultas.
-- Desarrollar una CLI que permita la interacción con la base de datos.
+## Arquitectura
 
-## Lista de features
-
-- **Soporte CRUD completo:** Permite crear, leer, actualizar y eliminar registros de manera estructurada.
-- **Persistencia en disco:** Los datos se almacenan de forma permanente en archivos locales (formato binario o texto).
-- **Interfaz CLI (Command Line Interface):** El motor puede recibir comandos SQL básicos desde la terminal.
-- **Parser de sentencias SQL:** Interpreta comandos como `SELECT`, `INSERT`, `UPDATE` y `DELETE`.
-- **Módulo de almacenamiento (Storage Engine):** Gestiona los archivos de tablas y los índices asociados.
-- **Sistema de índices simple:** Permite búsquedas más rápidas mediante estructuras tipo árbol o hash.
-- **Gestión de transacciones básica:** Asegura la integridad de los datos en operaciones concurrentes.
-- **Arquitectura modular:** Dividido en componentes (CLI, Parser, Executor, Storage, Index) para facilitar la mantenibilidad.
-
-## Tecnologías usadas
-
-- **C/C++:** Extensión necesaria para ejecutar el código de c++ y utilizar las librerías de C y C++.
-- **MinGW-w64:** Compilador moderno de GCC para traducir el código .CPP a un ejecutable .exe(Necesario ya que VS code no trae compilador de C++).
-- **Code Runner:** Permitirá ejecutar el código más rápido.
-
-## Instalación y funcionamiento
-
-1. Descarga MinGW-w64 en el siguiente link "https://www.mingw-w64.org/downloads/"(Más específicamente la versión "MSYS2", para mayor profundización consultar el siguiente link "https://www.youtube.com/watch?v=bvNDbo347b8").
-
-2. Agregar MinGW-w64 al path del sistema. Abrir el **Explorador de archivos** y copiar la ruta de la carpeta bin como se muestra en el siguiente ejemplo:
-    ```makefile
-    C:\mingw64\bin
-3. En Windows:
-    - Presiona **Inicio** → escribe “Editar las variables de entorno del sistema”.
-
-    - Abre la ventana, luego clic en “Variables de entorno…”.
-
-    - En la sección “Variables del sistema”, selecciona Path → Editar.
-
-    - Clic en Nuevo, y pega la ruta:
-    ```makefile
-    C:\mingw64\bin
-    ```
-    - Finalmente seleccionas Aceptar todo y cierras la ventana de variables de entorno.
-
-4. Para verificar que todo está instalado correctamente vamos a la terminal (CMD o PowerShell) y ejecutamos el siguiente comando:
-```bash
-    g++ --version
+```text
+Usuario (SQL)
+     │
+     ▼
+  Parser ──► AST ──► Executor ──┬──► WAL ──► storage/wal.log
+                                │
+                                └──► Table ──┬──► <tabla>.db
+                                             └──► HashIndex ──► <tabla>.idx
 ```
 
-5. Crea el task.json, ejecuta el comando **Ctrl + Shift + P** que te enviará a **Configure Default Build Task** y una vez ahí elige **C/C++: g++.exe build active file** y ya se habrá definido la versión de C++ con la que se trabajará el código.
+| Módulo | Carpeta | Responsabilidad |
+|---|---|---|
+| Parser | `src/parser/` | Convierte el SQL en un `ASTNode` |
+| Executor | `src/query/` | Ejecuta el AST, coordina WAL, locks y tablas |
+| Storage | `src/storage/` | `Table`, `WAL` y `FileManager` (páginas binarias de 4 KB, aún sin integrar con `Table`) |
+| Index | `src/index/` | `HashIndex`: mapa clave → offset |
+| CLI | `src/CLI/`, `include/CLI.h` | Clase de interacción probada; `main.cpp` usa su propio bucle de lectura |
 
-6. Después, VScode generará el el archivo task.json en la carpeta donde hayas colocado el código main.cpp y en ese archivo .json deberás ajustar la siguiente linea de código:
-```json
-"args": ["-std=c++17", "-g", "${file}", "-o", "${fileDirname}\\$fileBasenameNoExtension}.exe"]
+## Inicio rápido
+
+Requiere `g++` con soporte C++17 (en Windows, MSYS2 UCRT64). Desde la raíz del proyecto:
+
+```powershell
+$src = Get-ChildItem src -Recurse -Filter *.cpp | Where-Object Name -ne 'main.cpp' | ForEach-Object FullName
+g++ -std=c++17 -I src -I include src\main.cpp $src -o motor_sql.exe
+.\motor_sql.exe
 ```
-Así se garantizará que VScode siempre compile con C++17
 
-## Estado del proyecto (Sprint actual)
+```text
+MyDB > CREATE TABLE users (id, name);
+Tabla users creada
+MyDB > INSERT INTO users VALUES (1, Daniel);
+Registro insertado
+MyDB > SELECT * FROM users WHERE id = 1;
+1 Daniel
+MyDB > exit
+```
 
-**Estado:** Sprint 10 — Tests, benchmarks, documentación y demo
+La guía completa de comandos y una sesión de demostración están en [`docs/usage.md`](docs/usage.md).
 
-La prueba de concurrencia está en [tests/test_concurrency.cpp](tests/test_concurrency.cpp) y el modelo de bloqueo está documentado en [docs/concurrency.md](docs/concurrency.md).
+## Pruebas
+
+Las pruebas usan Catch2 (`tests/catch.hpp`, un solo archivo) y se ejecutan con un único runner:
+
+```powershell
+$src = Get-ChildItem src -Recurse -Filter *.cpp | Where-Object Name -ne 'main.cpp' | ForEach-Object FullName
+g++ -std=c++17 -I tests -c tests\test_main.cpp -o build\test_main.o
+g++ -std=c++17 -I src -I include -I tests build\test_main.o tests\test_cli.cpp tests\test_wal.cpp tests\test_wal_unit.cpp tests\test_table.cpp tests\test_index.cpp tests\test_executor.cpp tests\test_where.cpp tests\test_storage.cpp tests\test_parser.cpp $src -o build\run_tests.exe
+.\build\run_tests.exe
+```
+
+El mismo proceso se ejecuta en cada `push` mediante `.github/workflows/build.yml`.
+
+Además, `tests/test_concurrency.cpp` es la prueba de concurrencia del Sprint 9 (bloqueos por tabla). Tiene su propio `main()` y se compila y ejecuta aparte del runner de Catch, por lo que no entra en los 63 casos.
+
+## Rendimiento
+
+Mediciones reales (Intel Core i5-1135G7, 32 GB, SSD, g++ 15.2.0 con `-O2`, una corrida por tamaño). El detalle y la metodología están en [`docs/usage.md`](docs/usage.md#6-benchmarks).
+
+| Medida | Resultado |
+|---|---|
+| Inserción por el Executor (con WAL) | ≈ 22–25 ms por fila, constante entre 1000 y 5000 filas |
+| Búsqueda por clave con el índice (objeto `Table` reutilizado) | 65–88 µs frente a 1.5–5.3 ms del Full Scan (speedup de 19x a 82x, creciente con el tamaño) |
+| Misma búsqueda en una sentencia SQL real | ≈ 2.4–3.3x: cada consulta recarga el índice completo |
+
+El índice funciona; la mejora pendiente más rentable es conservarlo en memoria entre consultas.
+
+## Documentación
+
+- [`docs/usage.md`](docs/usage.md): comandos, demostración, WAL, pruebas, benchmarks, análisis de complejidad y limitaciones.
+- [`docs/spec.md`](docs/spec.md) y [`docs/Tamaño_de_página.md`](docs/Tamaño_de_página.md): diseño del formato de páginas binarias de 4 KB (`FileManager`).
+
+## Entorno de desarrollo (Windows)
+
+1. Instala **MSYS2** desde <https://www.mingw-w64.org/downloads/> y, en la terminal UCRT64, el compilador con `pacman -S mingw-w64-ucrt-x86_64-gcc`.
+2. Agrega la carpeta `bin` del compilador al `Path` del sistema (por ejemplo `C:\msys64\ucrt64\bin`): **Inicio** → "Editar las variables de entorno del sistema" → **Variables de entorno…** → `Path` → **Editar** → **Nuevo**.
+3. Verifica la instalación en PowerShell:
+
+   ```powershell
+   g++ --version
+   ```
+
+4. *(Opcional, VS Code)* Para compilar con C++17 desde el editor, ajusta en `tasks.json`:
+
+   ```json
+   "args": ["-std=c++17", "-g", "${file}", "-o", "${fileDirname}\\${fileBasenameNoExtension}.exe"]
+   ```
+
+## Estado del proyecto
+
+**Sprint 10 — Tests, benchmarks, documentación y limpieza: completado.**
+
+Las mejoras futuras (índice en memoria, inserción más rápida, integración de `FileManager`, `UPDATE`) están listadas en [`docs/usage.md`](docs/usage.md#9-mejoras-futuras).

@@ -151,6 +151,8 @@ vector<string> Table::selectByKey(const string& key){
     while (getline(ss, value, ','))
         row.push_back(value);
 
+        if(!row.empty() && row[0] != key) return {};//Defensa: el offset no apunta a esa clave
+
     return row;
 }
 
@@ -178,6 +180,8 @@ void Table::remove(){
     }
     
     outFile.close();
+    hashIndex.clear();//El .db quedó solo con el encabezado: ninguna clave sigue vigente
+    hashIndex.save(name + ".idx");
 }
 
 void Table::drop(){
