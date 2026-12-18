@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+#include <fstream>
 
 using namespace std;
 
@@ -155,6 +156,10 @@ TEST_CASE("drop es idempotente si la tabla ya no existe", "[table][drop]") {
 TEST_CASE("drop informa un error si no puede borrar el .db", "[table][drop]") {
     TempTable t("t_table_drop_error");
     std::filesystem::create_directory(t.name + ".db");
+    {   // Directorio NO vacio: remove() lo rechaza tanto en Windows como en Linux
+        std::ofstream keep(t.name + ".db/keep.txt");
+        keep << "x";
+    }
 
     Table table(t.name);
 

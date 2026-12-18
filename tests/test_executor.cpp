@@ -60,6 +60,10 @@ TEST_CASE("DROP TABLE elimina los archivos de la tabla", "[executor][probe]") {
 TEST_CASE("DROP TABLE informa un error de borrado y no confirma el WAL", "[executor][drop]") {
     Session s("t_exec_drop_error");
     std::filesystem::create_directory("t_exec_drop_error.db");
+    {   // Directorio NO vacio: remove() lo rechaza tanto en Windows como en Linux
+        ofstream keep("t_exec_drop_error.db/keep.txt");
+        keep << "x";
+    }
 
     string out = s.run("DROP TABLE t_exec_drop_error;");
 
