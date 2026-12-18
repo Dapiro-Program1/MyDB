@@ -2,6 +2,7 @@
 #include "storage/table.h"
 
 #include <cstdio>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,7 @@ struct TempTable {
     void cleanup() {
         std::remove((name + ".db").c_str());
         std::remove((name + ".idx").c_str());
+        std::filesystem::remove_all(name + ".db");
     }
 };
 
@@ -140,4 +142,22 @@ TEST_CASE("remove limpia tambien el .idx en disco", "[table][delete]") {
     Table b(t.name);   // recarga el .idx desde disco
 
     CHECK(b.selectByKey("1").empty());
+}
+
+TEST_CASE("drop es idempotente si la tabla ya no existe", "[table][drop]") {
+    TempTable t("t_table_drop_missing");
+
+    Table table(t.name);
+
+    CHECK(table.drop());
+}
+
+TEST_CASE("drop informa un error si no puede borrar el .db", "[table][drop]") {
+    TempTable t("t_table_drop_error");
+    std::filesystem::create_directory(t.name + ".db");
+
+    Table table(t.name);
+
+    CHECK_FALSE(table.drop());
+    CHECK(std::filesystem::exists(t.name + ".db"));
 }

@@ -2,6 +2,7 @@
 #include "test_helpers.h"
 
 #include <algorithm>
+#include <filesystem>
 
 using namespace std;
 using namespace testutil;
@@ -54,6 +55,22 @@ TEST_CASE("DROP TABLE elimina los archivos de la tabla", "[executor][probe]") {
 
     CHECK_FALSE(fileExists("t_exec_drop.db"));
     CHECK_FALSE(fileExists("t_exec_drop.idx"));
+}
+
+TEST_CASE("DROP TABLE informa un error de borrado y no confirma el WAL", "[executor][drop]") {
+    Session s("t_exec_drop_error");
+    std::filesystem::create_directory("t_exec_drop_error.db");
+
+    string out = s.run("DROP TABLE t_exec_drop_error;");
+
+    CHECK(hasLine(out, "Error eliminando tabla t_exec_drop_error"));
+    CHECK(std::filesystem::exists("t_exec_drop_error.db"));
+
+    string recoveryOut = captureStdout([&] { s.ex.recoverWAL(); });
+    CHECK(recoveryOut.empty());
+
+    WAL wal(s.files.name + ".wal");
+    CHECK_FALSE(wal.recover().empty());
 }
 
 TEST_CASE("SELECT sobre una tabla inexistente no lanza excepcion", "[executor]") {

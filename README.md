@@ -14,7 +14,7 @@ Es un proyecto de aprendizaje y portafolio: prioriza una arquitectura clara, pru
 | Persistencia en disco | Archivos de texto por tabla (`<tabla>.db`) + índice (`<tabla>.idx`) |
 | Durabilidad y recuperación | WAL con marcas `BEGIN`/`COMMIT` y reaplicación sin volver a registrar |
 | Concurrencia | Bloqueos por tabla (lectores compartidos, escritor exclusivo) dentro de un proceso |
-| Pruebas | 63 casos con Catch2 y CI en GitHub Actions |
+| Pruebas | 66 casos con Catch2 y CI en GitHub Actions |
 
 Las limitaciones completas están en [`docs/usage.md`](docs/usage.md#8-limitaciones-conocidas).
 
@@ -73,7 +73,7 @@ g++ -std=c++17 -I src -I include -I tests build\test_main.o tests\test_cli.cpp t
 
 El mismo proceso se ejecuta en cada `push` mediante `.github/workflows/build.yml`.
 
-Además, `tests/test_concurrency.cpp` es la prueba de concurrencia del Sprint 9 (bloqueos por tabla). Tiene su propio `main()` y se compila y ejecuta aparte del runner de Catch, por lo que no entra en los 63 casos.
+Además, `tests/test_concurrency.cpp` es la prueba de concurrencia del Sprint 9 (bloqueos por tabla). Tiene su propio `main()` y se compila y ejecuta aparte del runner de Catch, por lo que no entra en los 66 casos.
 
 ## Rendimiento
 
@@ -112,4 +112,4 @@ El índice funciona; la mejora pendiente más rentable es conservarlo en memoria
 
 **Sprint 10 — Tests, benchmarks, documentación y limpieza: completado.**
 
-Las mejoras futuras (índice en memoria, inserción más rápida, integración de `FileManager`, `UPDATE`) están listadas en [`docs/usage.md`](docs/usage.md#9-mejoras-futuras).
+Las mejoras futuras (índice en memoria, inserción más rápida, integración de `FileManager`, `UPDATE`) están listadas en [`docs/usage.md`](docs/usage.md#10-mejoras-futuras).

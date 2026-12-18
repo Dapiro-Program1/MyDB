@@ -44,6 +44,7 @@ g++ -std=c++17 -I src -I include src\main.cpp $src -o motor_sql.exe
 ```
 
 > El motor crea storage/ si no existe. Los archivos de cada tabla se crean en el directorio actual.
+
 ---
 
 ## 3. Comandos soportados
@@ -137,7 +138,7 @@ g++ -std=c++17 -I src -I include -I tests build\test_main.o `
     tests\test_cli.cpp tests\test_wal.cpp tests\test_wal_unit.cpp tests\test_table.cpp `
     tests\test_index.cpp tests\test_executor.cpp tests\test_where.cpp `
     tests\test_storage.cpp tests\test_parser.cpp $src -o build\run_tests.exe
-.\build\run_tests.exe                  # suite completa (63 casos)
+.\build\run_tests.exe                  # suite completa (66 casos)
 .\build\run_tests.exe "[where]"        # solo un grupo
 ```
 
@@ -146,14 +147,14 @@ g++ -std=c++17 -I src -I include -I tests build\test_main.o `
 | `test_cli.cpp` | `[cli]` | 3 | Estado inicial, resultado mostrado y comando de salida |
 | `test_wal.cpp` | `[wal]` | 6 | Crashes simulados a nivel Executor: antes de aplicar, antes del `COMMIT`, orden de reaplicación, registro truncado |
 | `test_wal_unit.cpp` | `[walunit]` | 5 | `WAL` aislado: ids, `recover`, `clear`, líneas corruptas, ids de sesiones anteriores |
-| `test_table.cpp` | `[table]` | 8 | `create`, `insert`, `selectAll`, `getColumnIndex`, `selectByKey`, persistencia del índice, `remove` |
+| `test_table.cpp` | `[table]` | 12 | `create`, `insert`, `selectAll`, `getColumnIndex`, `selectByKey`, persistencia del índice, `remove`, borrado con DROP |
 | `test_index.cpp` | `[hashindex]` | 9 | `HashIndex`: insertar, buscar, `save`/`load`, claves con espacios |
-| `test_executor.cpp` | `[executor]` | 6 | SQL completo hasta el `.db`: `CREATE`, `INSERT`, `SELECT`, `DELETE`, `DROP`, `COMMIT` en el WAL |
+| `test_executor.cpp` | `[executor]` | 7 | SQL completo hasta el `.db`: `CREATE`, `INSERT`, `SELECT`, `DELETE`, `DROP`, errores de borrado y `COMMIT` en el WAL |
 | `test_where.cpp` | `[where]` | 6 | `WHERE` por clave, por columna sin índice, inexistente, multicoincidencia |
 | `test_storage.cpp` | `[storage]` | 9 | `FileManager`: páginas, persistencia, rangos, archivo vacío, cabecera protegida |
 | `test_parser.cpp` | `[parser]` | 9 | Mayúsculas, `;` opcional, recorte de espacios, entrada vacía, palabras clave dentro de nombres y operadores de `WHERE` |
 
-Los casos con la etiqueta `[probe]` nacieron como sondas sobre riesgos concretos y detectaron los defectos corregidos durante el Sprint 10 (ver sección 8).
+Los casos con la etiqueta `[probe]` nacieron como sondas sobre riesgos concretos y detectaron los defectos corregidos durante el Sprint 10 (ver sección 9).
 
 Además, `tests/test_concurrency.cpp` es una prueba de corrección bajo concurrencia (resultado OK), no de rendimiento, y no cubre DELETE ni DROP concurrentes. Los 2496 ms son informativos y no deben citarse como una medida.
 
@@ -257,29 +258,12 @@ Pop-Location
 - **Separadores:** los valores no pueden contener `,` ni `|`.
 - **Transacciones:** el WAL cubre cada operación individual, no grupos de sentencias.
 - **Concurrencia:** hay locks por tabla (lectores compartidos, escritor exclusivo) dentro de un único proceso. No hay coordinación entre procesos.
-- **Corrección pendiente en `Table::remove()`:** vacía el `.db`, pero deja el índice viejo en memoria y en `.idx`. Si se inserta otra fila después del `DELETE`, una clave vieja puede apuntar al offset de la nueva fila y devolverla incorrectamente. El test actual solo busca la clave inmediatamente después de vaciar, antes de que se reutilicen offsets.
-- **Corrección pendiente en `Table::drop()`:** ignora el resultado de `::remove`. Si el sistema operativo no puede borrar un archivo, `dropTable()` aun así imprime éxito y confirma la operación en el WAL; la recuperación tampoco detecta el fallo. La ausencia del archivo sí debe seguir siendo idempotente.
 - **Inserción lenta** (~24 ms/op) y consulta indexada limitada a ~3x en uso SQL (sección 6).
 - **`FileManager`** (páginas binarias) no está integrado con `Table`.
 
 ### Clasificación de la prueba de concurrencia
 
 `tests/test_concurrency.cpp` es una **prueba de corrección bajo concurrencia**, no un benchmark: comprueba las filas, los ids, los offsets del índice y que recuperar el WAL no duplique filas. En esta corrida pasó (`RESULTADO: OK`) y mostró 2496 ms para la fase concurrente, pero esas medidas son informativas y no deben citarse como una medida, por lo que no demuestra rendimiento ni ausencia de regresiones de tiempo. Tampoco cubre `DELETE`/`DROP` concurrentes. Para afirmaciones de rendimiento se usa el benchmark separado; para ampliar cobertura de corrección convendría probar escrituras destructivas en concurrencia y fallos de borrado.
-
-### Defectos encontrados y corregidos en el Sprint 10
-
-Los tests encontraron, y corrigieron, estos defectos:
-
-| Defecto | Corrección |
-|---|---|
-| `WAL` reutilizaba ids de sesiones anteriores y un `COMMIT` viejo ocultaba operaciones nuevas | El constructor continúa la numeración del log existente |
-| `HashIndex::load` perdía las entradas siguientes a una clave con espacios | Se separa clave y offset por el último espacio de cada línea |
-| `DROP TABLE` no borraba los archivos reales de la tabla | `dropTable` usa `Table::drop()`, igual que la recuperación |
-| `SELECT ... WHERE` se ignoraba por completo en el Executor | Índice para la primera columna y Full Scan para el resto, con mensajes de error |
-| El parser confundía `WHERE` y `VALUES` dentro de un nombre de tabla | Búsqueda de la palabra clave como palabra completa |
-| Entrada vacía en el parser (comportamiento indefinido) | Se ignora |
-| `INSERT` en una tabla inexistente creaba un archivo sin encabezado | Se rechaza con un mensaje |
-| `FileManager::open` aceptaba archivos vacíos y `writePage(0)` pisaba la cabecera | `open` valida la cabecera y `writePage` rechaza la página 0 |
 
 ---
 
@@ -292,6 +276,7 @@ Las pruebas del Sprint 10 detectaron los siguientes defectos. Varios nacieron co
 | WAL | Tras reiniciar, una operación pendiente podía descartarse en la recuperación | El constructor reiniciaba los ids en 1 y `recover()` cruza `BEGIN` y `COMMIT` por id: un `COMMIT` de una sesión anterior confirmaba la operación nueva | El constructor continúa la numeración desde el mayor id del log existente | `[walunit]` ids de una sesión anterior no ocultan operaciones nuevas |
 | HashIndex | Con una clave con espacios (por ejemplo `Daniel Perez`), `load` perdía esa entrada y todas las siguientes | `load` leía `clave offset` con `>>`: el espacio de la clave dejaba el flujo en error y cortaba la carga | Se separan clave y offset por el último espacio de cada línea y las líneas corruptas se ignoran una a una | `[hashindex]` una clave con espacios sobrevive a save y load |
 | Executor | `DROP TABLE` informaba éxito pero dejaba el `.db` y el `.idx` en disco | `dropTable` borraba `storage/<tabla>.tbl`, una ruta que `Table` ya no usa, mientras la recuperación sí usaba `Table::drop()` | `dropTable` usa `Table::drop()`, la misma ruta que la recuperación | `[executor]` DROP TABLE elimina los archivos de la tabla |
+| Executor | `DROP TABLE` informaba éxito aunque `::remove()` fallara | `Table::drop()` ignoraba los códigos de retorno y el Executor confirmaba el WAL de todos modos | `Table::drop()` devuelve `bool` y distingue inexistencia de error real; el Executor no muestra éxito ni confirma el WAL si falla | `[table]` borrado idempotente y con error · `[executor]` error de borrado pendiente en el WAL |
 | Executor | `SELECT ... WHERE` devolvía todas las filas | `selectAll` nunca consultaba `hasWhere` | Búsqueda por `HashIndex` en la primera columna y Full Scan en las demás, con mensajes para columna o clave inexistentes | `[where]` (6 casos) |
 | Parser | Un nombre de tabla que contenía `WHERE` o `VALUES` (por ejemplo `t_where_kw`) rompía la consulta | La palabra clave se buscaba como subcadena y el primer acierto estaba dentro del nombre | Se busca como palabra completa (`findKeyword`) | `[where]` y `[parser]` |
 | Parser | Una entrada vacía producía comportamiento indefinido | `execute` evaluaba `query.back()` sobre una cadena vacía | Se ignora la entrada vacía | `[parser]` una entrada vacía no rompe el parser |
