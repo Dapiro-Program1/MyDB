@@ -142,9 +142,12 @@ void executor::dropTable(const string& name){
     wal.flush();
  
     Table table(name);
-    table.drop();   //Misma ruta que replayOperation(): borra los archivos reales de la tabla
-    cout<<"Tabla eliminada\n";
- 
+    if(!table.drop()){
+        cout << "Error eliminando tabla " << name << "\n";
+        return;
+    }
+
+    cout << "Tabla eliminada\n";
     wal.commit(id);
 }
 
@@ -243,8 +246,7 @@ bool executor::replayOperation(const string& operation){
         if(parts.size() < 2) return true;
  
         Table table(parts[1]);
-        table.drop();
-        return true;
+        return table.drop();
     }
  
     return true;//Operación desconocida o malformada: se descarta
@@ -253,11 +255,15 @@ bool executor::replayOperation(const string& operation){
 void executor::recoverWAL(){
     vector<string> operations = wal.recover();
  
-     for(const auto& operation : operations){
-        replayOperation(operation);
+    bool recoveryFailed = false;
+    for(const auto& operation : operations){
+        if(!replayOperation(operation))
+            recoveryFailed = true;
     }
  
-    //Se limpia SIEMPRE (aunque estuviera vacío o solo con COMMITs):
-    //así los IDs de esta sesión no chocan con los de sesiones anteriores.
-    wal.clear();
+    //Solo se limpia si todas las operaciones pendientes se reaplicaron.
+    //Así un DROP fallido permanece pendiente para reintentarlo después.
+    if(!recoveryFailed){
+        wal.clear();
+    }
 }

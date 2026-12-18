@@ -6,6 +6,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <filesystem>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -60,6 +61,7 @@ struct TableFiles {
         std::remove((name + ".db").c_str());
         std::remove((name + ".idx").c_str());
         std::remove((name + ".wal").c_str());
+        std::filesystem::remove_all(name + ".db");
     }
 };
 

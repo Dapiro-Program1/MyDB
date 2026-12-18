@@ -18,7 +18,7 @@ class Table {
         vector<vector<string>> selectAll();
         vector<string> selectByKey(const string& key);
         void remove();
-        void drop();  //Elimina físicamente los archivos de la tabla (.db y .idx)
+        bool drop();  //Elimina físicamente los archivos de la tabla (.db y .idx)
         void rebuildIndex(); //Reconstruye el el .idx escaneando el .db (fuente de verdad)
 
         int getColumnIndex(const string& columnName);

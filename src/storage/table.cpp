@@ -5,6 +5,7 @@
 #include <sstream>
 #include <iostream>
 #include <cstdio>
+#include <cerrno>
 
 using namespace std;
 
@@ -184,13 +185,17 @@ void Table::remove(){
     hashIndex.save(name + ".idx");
 }
 
-void Table::drop(){
-    //DROP debe ser idempotente: si el archivo ya no existe (doble DROP, o replay
-    //del WAL tras un crash ya confirmado en disco) remove() falla en silencio;
-    //eso no es un error para este método.
-    //Usa ::remove, no remove, para no chocar con Table::remove()
-    ::remove(filePath.c_str());
-    ::remove((name + ".idx").c_str());
+bool Table::drop(){
+    //DROP es idempotente: no existe equivale a ya haber borrado la tabla.
+    bool dbOk = true;
+    if(::remove(filePath.c_str()) != 0 && errno != ENOENT)
+        dbOk = false;
+
+    bool idxOk = true;
+    if(::remove((name + ".idx").c_str()) != 0 && errno != ENOENT)
+        idxOk = false;
+
+    return dbOk && idxOk;
 }
 
 void Table::rebuildIndex(){

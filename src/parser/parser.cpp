@@ -84,7 +84,8 @@ void parser::parseCreate(const string& query){
     }
 
     //Executor.createTable(tableName, columns);Executor que es parámetro proveniente de parser.h
-    ASTNode* ast = new ASTNode();
+    ASTNode node;
+    ASTNode* ast = &node;
     ast->type = CREATE;
     ast->tableName = tableName;
     ast->columns = columns;
@@ -113,7 +114,8 @@ void parser::parseInsert(const string& query){
     }
 
     //Executor.insert(tableName, values);
-    ASTNode* ast = new ASTNode();
+    ASTNode node;
+    ASTNode* ast = &node;
     ast->type = INSERT;
     ast->tableName = tableName;
     ast->values = values;
@@ -134,7 +136,8 @@ void parser::parseSelect(const string& query){
         tableName = trim(query.substr(fromPos));
     }
 
-    ASTNode* ast = new ASTNode();
+    ASTNode node;
+    ASTNode* ast = &node;
     ast->type = SELECT;
     ast->tableName = tableName;
 
@@ -149,7 +152,6 @@ void parser::parseSelect(const string& query){
 
         if (!(ss >> column >> equalSign >> value) || equalSign != "=") {
             cout << "Operador no soportado en WHERE; solo se admite '='\n";
-            delete ast;
             return;
         }
 
@@ -168,7 +170,8 @@ void parser::parseDelete(const string& query){
     string tableName = trim(query.substr(fromPos));
 
     //Executor.deleteAll(tableName);
-    ASTNode* ast = new ASTNode();
+    ASTNode node;
+    ASTNode* ast = &node;
     ast->type = DELETE;
     ast->tableName = tableName;
 
@@ -181,7 +184,8 @@ void parser::parseDrop(const string& query){
     string tableName = trim(query.substr(tablePos));
 
     //Executor.dropTable(tableName);
-    ASTNode* ast = new ASTNode();
+    ASTNode node;
+    ASTNode* ast = &node;
     ast->type = DROP;
     ast->tableName = tableName;
     
