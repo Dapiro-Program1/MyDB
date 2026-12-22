@@ -14,7 +14,7 @@ using namespace std;
 class executor{
     private:
         WAL wal;
-        bool replayOperation(const string& operation);//Ahora esto devolvera boolean
+        bool replayOperation(const string& operation);
         // ---- Registro de locks por tabla ----
         // static: compartido por TODAS las instancias (protege archivos, no objetos).
         static mutex registryMutex;                    // protege solo el mapa de abajo
@@ -31,11 +31,6 @@ class executor{
         void execute(ASTNode* ast);
         void recoverWAL();
         explicit executor(const string& walPath = "storage/wal.log") : wal(walPath) {}
-        /*
-        - WAL ya recibe const string& path en su constructor, así que no hay que tocar WAL.h ni WAL.cpp.
-        - El valor por defecto es el mismo que el de WAL, así que el comportamiento en producción no cambia.
-        - Es un cambio de interfaz pequeño, y es el que hace que el Executor sea testeable sin ensuciar el WAL real.
-        */
 };
 
 #endif
