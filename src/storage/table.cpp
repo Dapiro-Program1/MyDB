@@ -11,7 +11,7 @@ using namespace std;
 
 Table::Table(const string& name){
         this->name = name;
-        this->filePath = name + ".db";//También se puede usar la extensión .txt
+        this->filePath = name + ".db";
 
         hashIndex.load(name + ".idx");//Carga el índice en el constructor
     }
@@ -58,7 +58,7 @@ bool Table::insert(const vector<string>& values) {
         return false;
     }
 
-    file.seekp(0, ios::end);         // NUEVO: fuerza el cursor al final antes de preguntarlo
+    file.seekp(0, ios::end);         // fuerza el cursor al final antes de preguntarlo
     streampos offset = file.tellp();//Obtiene el offset donde comenzará el nuevo registro
 
 
