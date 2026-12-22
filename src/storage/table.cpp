@@ -108,21 +108,7 @@ vector<vector<string>> Table::selectAll() {
         rows.push_back(row);
     }
 
-    file.close();
-
-    // Mostrar resultado en consola
-    /*for (const auto& row : rows) {//Tal vez tenga que eliminar esto en un futuro
-
-        for (size_t i = 0; i < row.size(); i++) {
-
-            cout << row[i];
-
-            if (i < row.size() - 1)
-                cout << " | ";
-        }
-
-        cout << endl;
-    }*/
+    file.close();    
 
     return rows;
 }
