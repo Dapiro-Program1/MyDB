@@ -71,7 +71,7 @@ void executor::insert(const string& name, const vector<string>& values){//Funci√
     Table table(name);
     table.insert(values);
 
-    wal.commit(id);   //reemplaza a wal.append("COMMIT") + flush
+    wal.commit(id);   
 }
 
 //selectAll
