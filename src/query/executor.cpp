@@ -169,7 +169,7 @@ void executor::execute(ASTNode* ast){
             // comparten memoria, solo leen los mismos archivos.
             shared_lock<shared_mutex> lock(getTableLock(ast->tableName));
 
-            //selectAll(ast);//De esta manera se recibe el AST, antes solo recibía un string
+            //De esta manera se recibe el AST, antes solo recibía un string
             selectAll(ast);// el shared_lock se libera al cerrar el bloque
             break;
         }
